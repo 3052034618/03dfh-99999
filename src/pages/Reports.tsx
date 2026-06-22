@@ -36,7 +36,7 @@ import {
   getExportTypeLabel,
   getExportStatusLabel,
 } from '@/utils/format';
-import { exportToExcel, exportToPDF } from '@/utils/export';
+import { exportToExcel, generateWeeklyReportPDF, generateStoreComparisonPDF } from '@/utils/export';
 import type { WeeklyReport as WeeklyReportType, TimeRange } from '@/types';
 
 export default function Reports() {
@@ -254,56 +254,69 @@ export default function Reports() {
     },
   ] as Column<any>[];
 
-  const handleExportWeekly = (format: 'xlsx' | 'pdf') => {
-    const reportContent = [
-      { section: '一、核心指标', items: [
-        `咨询量: ${reportData.coreMetrics.consultationCount}`,
-        `成交量: ${reportData.coreMetrics.transactionCount}`,
-        `转化率: ${(reportData.coreMetrics.conversionRate * 100).toFixed(1)}%`,
-        `开疗率: ${(reportData.coreMetrics.startRate * 100).toFixed(1)}%`,
-        `完疗率: ${(reportData.coreMetrics.completionRate * 100).toFixed(1)}%`,
-        `总营收: ${formatCurrency(reportData.coreMetrics.totalRevenue)}`,
-        `客单价: ${formatCurrency(reportData.coreMetrics.avgTransactionAmount)}`,
-      ]},
-      { section: '二、人员排班分析', items: scheduleData.map(
-        d => `${d.name}: 医生${d.doctor}人, 顾问${d.consultant}人, 治疗量${d.treatment}例`
-      )},
-      { section: '三、仪器利用率', items: utilizationData.map(
-        d => `${d.name}: 利用率${d.utilization}%, 治疗${d.treatments}例`
-      )},
-      { section: '四、重点关注', items: reportData.keyPoints.map(p => p.content) },
-    ];
-
-    if (format === 'xlsx') {
-      exportToExcel(reportContent, '光子嫩肤运营周报', [
-        { key: 'section', title: '章节' },
-        { key: 'items', title: '内容' },
-      ]);
+  const handleExportWeekly = async (format: 'xlsx' | 'pdf') => {
+    if (format === 'pdf') {
+      await generateWeeklyReportPDF(
+        {
+          storeName: reportData.storeName,
+          period: reportData.period,
+          coreMetrics: reportData.coreMetrics,
+          scheduleData,
+          utilizationData,
+          keyPoints: reportData.keyPoints,
+        },
+        '光子嫩肤运营周报'
+      );
     } else {
-      exportToPDF('周报内容', '光子嫩肤运营周报');
+      const excelData = [
+        { category: '核心经营指标', item: '咨询量', value: `${reportData.coreMetrics.consultationCount} 人` },
+        { category: '核心经营指标', item: '成交量', value: `${reportData.coreMetrics.transactionCount} 人` },
+        { category: '核心经营指标', item: '转化率', value: `${(reportData.coreMetrics.conversionRate * 100).toFixed(1)}%` },
+        { category: '核心经营指标', item: '开疗率', value: `${(reportData.coreMetrics.startRate * 100).toFixed(1)}%` },
+        { category: '核心经营指标', item: '完疗率', value: `${(reportData.coreMetrics.completionRate * 100).toFixed(1)}%` },
+        { category: '核心经营指标', item: '客单价', value: formatCurrency(reportData.coreMetrics.avgTransactionAmount) },
+        { category: '核心经营指标', item: '总营收', value: formatCurrency(reportData.coreMetrics.totalRevenue) },
+        ...scheduleData.map(d => ({ category: '人员排班', item: d.name, value: `医生${d.doctor}人, 顾问${d.consultant}人, 治疗量${d.treatment}例` })),
+        ...utilizationData.map(d => ({ category: '仪器利用率', item: d.name, value: `利用率${d.utilization}%, 治疗${d.treatments}例` })),
+        ...reportData.keyPoints.map((p, i) => ({ category: '重点关注', item: `事项${i + 1}`, value: p.content })),
+      ];
+      
+      exportToExcel(
+        excelData,
+        '光子嫩肤运营周报',
+        [
+          { key: 'category', title: '分类' },
+          { key: 'item', title: '项目' },
+          { key: 'value', title: '内容' },
+        ]
+      );
     }
   };
 
-  const handleExportComparison = (format: 'xlsx' | 'pdf') => {
-    if (format === 'xlsx') {
-      exportToExcel(
+  const handleExportComparison = async (format: 'xlsx' | 'pdf') => {
+    const period = timeRange === 'week' ? '近7天' : timeRange === 'month' ? '近30天' : '近90天';
+    
+    if (format === 'pdf') {
+      await generateStoreComparisonPDF(
         storeComparisonData,
-        '门店对比分析表',
-        [
-          { key: 'storeName', title: '门店' },
-          { key: 'city', title: '城市' },
-          { key: 'consultationCount', title: '咨询量' },
-          { key: 'transactionCount', title: '成交量' },
-          { key: 'conversionRate', title: '转化率' },
-          { key: 'startRate', title: '开疗率' },
-          { key: 'completionRate', title: '完疗率' },
-          { key: 'avgTransactionAmount', title: '客单价' },
-          { key: 'totalRevenue', title: '总营收' },
-          { key: 'riskCount', title: '风险数' },
-        ]
+        period,
+        '门店经营对比分析表'
       );
     } else {
-      exportToPDF('门店对比内容', '门店对比分析表');
+      const excelData = storeComparisonData.map(store => ({
+        门店: store.storeName,
+        城市: store.city,
+        咨询量: store.consultationCount,
+        成交量: store.transactionCount,
+        转化率: `${(store.conversionRate * 100).toFixed(1)}%`,
+        开疗率: `${(store.startRate * 100).toFixed(1)}%`,
+        完疗率: `${(store.completionRate * 100).toFixed(1)}%`,
+        客单价: formatCurrency(store.avgTransactionAmount),
+        总营收: formatCurrency(store.totalRevenue),
+        风险数: store.riskCount,
+      }));
+      
+      exportToExcel(excelData, '门店经营对比分析表');
     }
   };
 

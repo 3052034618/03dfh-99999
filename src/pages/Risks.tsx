@@ -41,9 +41,10 @@ export default function Risks() {
   const [statusFilter, setStatusFilter] = useState<RiskStatus | 'all'>('all');
   const [selectedRisk, setSelectedRisk] = useState<RiskAlert | null>(null);
   const [handleNote, setHandleNote] = useState('');
+  const [riskList, setRiskList] = useState<RiskAlert[]>(risks);
 
   const filteredRisks = useMemo(() => {
-    let data = risks;
+    let data = riskList;
     if (currentStoreId) {
       data = data.filter(r => r.storeId === currentStoreId);
     }
@@ -57,7 +58,7 @@ export default function Risks() {
       data = data.filter(r => r.status === statusFilter);
     }
     return data;
-  }, [currentStoreId, typeFilter, levelFilter, statusFilter]);
+  }, [riskList, currentStoreId, typeFilter, levelFilter, statusFilter]);
 
   const stats = useMemo(() => {
     const total = filteredRisks.length;
@@ -67,6 +68,31 @@ export default function Risks() {
 
     return { total, high, pending, resolved };
   }, [filteredRisks]);
+
+  const dynamicRiskTypeStats = useMemo(() => {
+    const typeCount: Record<string, number> = {};
+    riskList.forEach(r => {
+      const label = getRiskTypeLabel(r.type);
+      typeCount[label] = (typeCount[label] || 0) + 1;
+    });
+    return Object.entries(typeCount).map(([name, value]) => ({ name, value }));
+  }, [riskList]);
+
+  const dynamicRiskLevelStats = useMemo(() => {
+    return [
+      { name: '高风险', value: riskList.filter(r => r.level === 'high').length },
+      { name: '中风险', value: riskList.filter(r => r.level === 'medium').length },
+      { name: '低风险', value: riskList.filter(r => r.level === 'low').length },
+    ];
+  }, [riskList]);
+
+  const dynamicRiskStatusStats = useMemo(() => {
+    return [
+      { name: '待处理', value: riskList.filter(r => r.status === 'pending').length },
+      { name: '处理中', value: riskList.filter(r => r.status === 'handling').length },
+      { name: '已解决', value: riskList.filter(r => r.status === 'resolved').length },
+    ];
+  }, [riskList]);
 
   const typeFilters: Array<{ key: RiskType | 'all'; label: string; icon: typeof AlertTriangle }> = [
     { key: 'all', label: '全部', icon: AlertTriangle },
@@ -181,6 +207,19 @@ export default function Risks() {
   };
 
   const handleMarkResolved = () => {
+    if (!selectedRisk) return;
+    
+    setRiskList(prev => prev.map(risk => 
+      risk.id === selectedRisk.id 
+        ? { 
+            ...risk, 
+            status: 'resolved' as const, 
+            handleResult: handleNote || '已处理',
+            handleDate: new Date().toISOString().split('T')[0],
+          }
+        : risk
+    ));
+    
     setSelectedRisk(null);
     setHandleNote('');
   };
@@ -291,7 +330,7 @@ export default function Risks() {
             </div>
             <AlertTriangle className="w-5 h-5 text-warning-500" />
           </div>
-          <PieChart data={riskTypeStats} height={250} />
+          <PieChart data={dynamicRiskTypeStats} height={250} />
         </div>
 
         <div className="card">
@@ -302,7 +341,7 @@ export default function Risks() {
             </div>
             <AlertCircle className="w-5 h-5 text-danger-500" />
           </div>
-          <PieChart data={riskLevelStats} height={250} />
+          <PieChart data={dynamicRiskLevelStats} height={250} />
         </div>
 
         <div className="card">
@@ -313,7 +352,7 @@ export default function Risks() {
             </div>
             <CheckCircle2 className="w-5 h-5 text-success-500" />
           </div>
-          <PieChart data={riskStatusStats} height={250} />
+          <PieChart data={dynamicRiskStatusStats} height={250} />
         </div>
       </div>
 

@@ -8,6 +8,11 @@ import {
   Star,
   Download,
   Phone,
+  TrendingUp,
+  Percent,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import FunnelChart from '@/components/charts/FunnelChart';
 import BarChart from '@/components/charts/BarChart';
@@ -29,6 +34,8 @@ import type { AppointmentException } from '@/types';
 export default function Funnel() {
   const { currentStoreId } = useAppStore();
   const [activeTab, setActiveTab] = useState<'missed' | 'rescheduled' | 'overdue' | 'all'>('all');
+  const [packageMetric, setPackageMetric] = useState<'sales' | 'revenue' | 'completion' | 'satisfaction' | 'price'>('sales');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
 
   const filteredExceptions = useMemo(() => {
     let data = appointmentExceptions;
@@ -41,23 +48,66 @@ export default function Funnel() {
     return data;
   }, [currentStoreId, activeTab]);
 
-  const packagePerformanceData = useMemo(() => {
+  const packageMetrics = useMemo(() => {
     return packages.map(p => ({
       name: getPackageTypeLabel(p.type),
+      type: p.type,
       销量: p.salesCount,
-      营收: p.revenue / 10000,
-      完疗率: p.completionRate * 100,
+      营收: p.revenue,
+      完疗率: Math.round(p.completionRate * 100),
+      满意度: p.avgCustomerSatisfaction,
+      价格: p.price,
+      原价: p.originalPrice,
+      折扣: `${(p.price / p.originalPrice * 10).toFixed(1)}折`,
     }));
   }, []);
 
-  const packageComparisonData = useMemo(() => {
-    return packages.map(p => ({
-      name: getPackageTypeLabel(p.type),
-      原价: p.originalPrice,
-      现价: p.price,
-      color: p.type === 'single' ? '#165DFF' : p.type === 'triple' ? '#00B42A' : p.type === 'five' ? '#FF7D00' : '#722ED1',
+  const sortedPackages = useMemo(() => {
+    const metricKey = {
+      sales: '销量',
+      revenue: '营收',
+      completion: '完疗率',
+      satisfaction: '满意度',
+      price: '价格',
+    }[packageMetric];
+    
+    return [...packageMetrics].sort((a, b) => {
+      const aVal = a[metricKey as keyof typeof a] as number;
+      const bVal = b[metricKey as keyof typeof b] as number;
+      return sortOrder === 'desc' ? bVal - aVal : aVal - bVal;
+    });
+  }, [packageMetrics, packageMetric, sortOrder]);
+
+  const chartData = useMemo(() => {
+    const metricKey = {
+      sales: '销量',
+      revenue: '营收',
+      completion: '完疗率',
+      satisfaction: '满意度',
+      price: '价格',
+    }[packageMetric];
+    
+    const colorMap: Record<string, string> = {
+      single: '#165DFF',
+      triple: '#00B42A',
+      five: '#FF7D00',
+      combined: '#722ED1',
+    };
+    
+    return sortedPackages.map(p => ({
+      name: p.name,
+      [metricKey]: p[metricKey as keyof typeof p],
+      color: colorMap[p.type] || '#165DFF',
     }));
-  }, []);
+  }, [sortedPackages, packageMetric]);
+
+  const metricOptions = [
+    { key: 'sales', label: '销量', icon: Package, unit: '份' },
+    { key: 'revenue', label: '营收', icon: DollarSign, unit: '元' },
+    { key: 'completion', label: '完疗率', icon: Percent, unit: '%' },
+    { key: 'satisfaction', label: '满意度', icon: Star, unit: '分' },
+    { key: 'price', label: '价格', icon: TrendingUp, unit: '元' },
+  ];
 
   const exceptionColumns = [
     { key: 'customerName', title: '客户姓名', sortable: true },
@@ -181,30 +231,139 @@ export default function Funnel() {
           </div>
           <FunnelChart data={funnelData} height={350} />
         </div>
+      </div>
 
-        <div className="card">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-serif text-lg font-semibold text-neutral-700">套餐表现对比</h3>
-              <p className="text-sm text-neutral-400 mt-1">各类型套餐销量、营收、完疗率</p>
-            </div>
+      <div className="card">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="font-serif text-xl font-semibold text-neutral-700">套餐多维度分析</h3>
+            <p className="text-sm text-neutral-400 mt-1">切换指标对比各套餐表现</p>
           </div>
-          <div className="space-y-2 mb-4">
-            <div className="flex gap-2 mb-4">
-              {['销量', '营收', '完疗率'].map((metric) => (
-                <span key={metric} className="badge badge-neutral">
-                  {metric}
-                </span>
-              ))}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 bg-neutral-50 rounded-lg p-1">
+              {metricOptions.map((option) => {
+                const Icon = option.icon;
+                return (
+                  <button
+                    key={option.key}
+                    onClick={() => setPackageMetric(option.key as typeof packageMetric)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-all ${
+                      packageMetric === option.key
+                        ? 'bg-white text-primary-600 shadow-sm'
+                        : 'text-neutral-500 hover:text-neutral-700'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {option.label}
+                  </button>
+                );
+              })}
             </div>
+            <button
+              onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+              className="flex items-center gap-1.5 px-3 py-2 bg-neutral-50 hover:bg-neutral-100 rounded-lg text-sm font-medium text-neutral-600 transition-colors"
+            >
+              {sortOrder === 'desc' ? (
+                <ArrowDown className="w-4 h-4" strokeWidth={1.5} />
+              ) : (
+                <ArrowUp className="w-4 h-4" strokeWidth={1.5} />
+              )}
+              {sortOrder === 'desc' ? '降序' : '升序'}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-6">
+          {sortedPackages.map((pkg, index) => {
+            const colorMap: Record<string, string> = {
+              single: 'from-blue-400 to-blue-600',
+              triple: 'from-green-400 to-green-600',
+              five: 'from-orange-400 to-orange-600',
+              combined: 'from-purple-400 to-purple-600',
+            };
+            const currentMetric = {
+              sales: pkg.销量,
+              revenue: pkg.营收,
+              completion: pkg.完疗率,
+              satisfaction: pkg.满意度,
+              price: pkg.价格,
+            }[packageMetric];
+            const currentUnit = metricOptions.find(m => m.key === packageMetric)?.unit || '';
+            
+            return (
+              <div
+                key={pkg.type}
+                className="relative bg-gradient-to-br from-white to-neutral-50 rounded-2xl p-5 border border-neutral-100 hover:shadow-lg transition-all duration-300 hover:-translate-y-1"
+              >
+                <div className="absolute top-4 left-4">
+                  <span className={`w-6 h-6 rounded-full bg-gradient-to-br ${colorMap[pkg.type]} flex items-center justify-center text-white text-xs font-bold`}>
+                    {index + 1}
+                  </span>
+                </div>
+                <div className="text-right mb-3">
+                  <span className="text-xs text-neutral-400 font-medium">{pkg.name}</span>
+                </div>
+                <div className={`text-2xl font-bold bg-gradient-to-r ${colorMap[pkg.type]} bg-clip-text text-transparent mb-2`}>
+                  {packageMetric === 'revenue' || packageMetric === 'price'
+                    ? `¥${Number(currentMetric).toLocaleString()}`
+                    : packageMetric === 'completion'
+                    ? `${currentMetric}%`
+                    : packageMetric === 'satisfaction'
+                    ? `${currentMetric}分`
+                    : `${currentMetric}${currentUnit}`}
+                </div>
+                <div className="space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">销量</span>
+                    <span className="text-neutral-600 font-medium">{pkg.销量}份</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">营收</span>
+                    <span className="text-neutral-600 font-medium">¥{(pkg.营收 / 10000).toFixed(1)}万</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">完疗率</span>
+                    <span className={`font-medium ${
+                      pkg.完疗率 >= 85 ? 'text-success-600' :
+                      pkg.完疗率 >= 70 ? 'text-warning-600' : 'text-danger-600'
+                    }`}>{pkg.完疗率}%</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">满意度</span>
+                    <span className="text-neutral-600 font-medium">
+                      <Star className="w-3 h-3 inline-block text-warning-500 fill-warning-500 -mt-0.5 mr-0.5" />
+                      {pkg.满意度}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-3 pt-3 border-t border-neutral-100">
+                  <div className="flex justify-between items-center">
+                    <span className="text-neutral-400 text-xs">现价</span>
+                    <span className="text-primary-600 font-bold">¥{pkg.价格.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between items-center mt-0.5">
+                    <span className="text-neutral-400 text-xs">折扣</span>
+                    <span className="text-success-600 text-xs font-medium">{pkg.折扣}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="bg-neutral-50 rounded-xl p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h4 className="font-medium text-neutral-700">
+              {metricOptions.find(m => m.key === packageMetric)?.label}分布
+            </h4>
           </div>
           <BarChart
-            data={packagePerformanceData}
+            data={chartData}
             xKey="name"
             bars={[
-              { key: '销量', name: '销量', color: '#165DFF' },
+              { key: metricOptions.find(m => m.key === packageMetric)?.label || '数值', name: metricOptions.find(m => m.key === packageMetric)?.label || '数值', color: '#165DFF' },
             ]}
-            height={350}
+            height={280}
             showLegend={false}
           />
         </div>
@@ -241,7 +400,11 @@ export default function Funnel() {
           ))}
         </div>
         <BarChart
-          data={packageComparisonData}
+          data={packages.map(p => ({
+            name: getPackageTypeLabel(p.type),
+            原价: p.originalPrice,
+            现价: p.price,
+          }))}
           xKey="name"
           bars={[
             { key: '原价', name: '原价', color: '#C9CDD4' },

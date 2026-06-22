@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -17,6 +17,7 @@ interface DataTableProps<T> {
   showPagination?: boolean;
   rowKey: keyof T;
   onRowClick?: (row: T) => void;
+  resetPageOnDataChange?: boolean;
 }
 
 export default function DataTable<T>({
@@ -26,12 +27,19 @@ export default function DataTable<T>({
   showPagination = true,
   rowKey,
   onRowClick,
+  resetPageOnDataChange = true,
 }: DataTableProps<T>) {
   const [currentPage, setCurrentPage] = useState(1);
   const [sortKey, setSortKey] = useState<keyof T | null>(null);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
   const totalPages = Math.ceil(data.length / pageSize);
+
+  useEffect(() => {
+    if (resetPageOnDataChange && currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [data.length, totalPages, currentPage, resetPageOnDataChange]);
   
   const sortedData = [...data].sort((a, b) => {
     if (!sortKey) return 0;
